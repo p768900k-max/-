@@ -89,9 +89,12 @@
   .word-btn.wrong { background: var(--error); border-color: var(--error); color: #fff; animation: shake 0.3s; }
   @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   
+  /* ИСПРАВЛЕНО: Блок с сообщением теперь корректно показывается */
   .feedback { margin-top: 20px; padding: 16px; border-radius: var(--radius-md); display: none; font-weight: 600; }
-  .feedback.ok { display: block; background: rgba(48, 209, 88, 0.15); color: var(--success); border: 2px solid rgba(48, 209, 88, 0.3); }
-  .feedback.err { display: block; background: var(--error-bg); color: var(--error); border: 2px solid rgba(255, 69, 58, 0.3); }
+  .feedback.show { display: block; }
+  .feedback.ok { background: rgba(48, 209, 88, 0.15); color: var(--success); border: 2px solid rgba(48, 209, 88, 0.3); }
+  .feedback.err { background: var(--error-bg); color: var(--error); border: 2px solid rgba(255, 69, 58, 0.3); }
+  
   .test-footer { margin-top: auto; padding-top: 24px; }
   .success-content { text-align: center; padding: 40px 24px; }
   .success-icon { font-size: 64px; margin-bottom: 16px; animation: bounce 0.6s; }
@@ -218,12 +221,10 @@ const SECTIONS = [
   }
 ];
 
-// ОБНОВИЛИ КЛЮЧ, чтобы сбросить старые сохранения
-const DB_KEY = 'coddy_oge_progress_v6'; 
+const DB_KEY = 'coddy_oge_progress_v8'; 
 let saved = JSON.parse(localStorage.getItem(DB_KEY));
 let user = saved || { xp: 0, streak: 0, lastActive: null, crowns: {}, errorChest: [], bossDefeated: false };
 
-// ЗАЩИТА ОТ ОШИБОК (если профиль старый)
 if (!user.errorChest) user.errorChest = [];
 if (!user.crowns) user.crowns = {};
 if (!user.bossDefeated) user.bossDefeated = false;
@@ -404,8 +405,11 @@ function renderTestQuestion() {
   testAttempts = 0; wordErrorHandled = false;
   
   document.getElementById('test-progress-bar').style.width = `${(testIndex / testQueue.length) * 100}%`;
-  document.getElementById('test-feedback').className = 'feedback';
-  document.getElementById('test-feedback').style.display = 'none';
+  
+  const fb = document.getElementById('test-feedback');
+  fb.className = 'feedback'; // Сбрасываем класс (и скрываем сообщение)
+  fb.innerHTML = '';
+
   document.getElementById('btn-check').classList.add('hidden');
   document.getElementById('btn-next').classList.add('hidden');
 
@@ -447,7 +451,8 @@ function checkInputAnswer() {
 
   if (isCorrect) {
     input.disabled = true;
-    fb.className = 'feedback ok'; fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
+    fb.className = 'feedback ok show'; // Добавили show
+    fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
     document.getElementById('btn-check').classList.add('hidden');
     document.getElementById('btn-next').classList.remove('hidden');
     if (testAttempts === 0) testCorrect++;
@@ -458,11 +463,13 @@ function checkInputAnswer() {
     addToChest(q.q);
     if (testAttempts >= 2) {
       input.disabled = true;
-      fb.className = 'feedback err'; fb.innerHTML = `<b>Правильный ответ:</b> ${q.a[0]}`;
+      fb.className = 'feedback err show'; // Добавили show
+      fb.innerHTML = `<b>Правильный ответ:</b> ${q.a[0]}`;
       document.getElementById('btn-check').classList.add('hidden');
       document.getElementById('btn-next').classList.remove('hidden');
     } else {
-      fb.className = 'feedback err'; fb.textContent = `Не совсем. Подсказка: ${q.hint}`;
+      fb.className = 'feedback err show'; // Добавили show
+      fb.textContent = `Не совсем. Подсказка: ${q.hint}`;
       input.focus();
     }
   }
@@ -475,7 +482,8 @@ function checkWordError(btn, word, q) {
   if (word === q.errorWord) {
     btn.classList.add('correct');
     wordErrorHandled = true;
-    fb.className = 'feedback ok'; fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
+    fb.className = 'feedback ok show'; // Добавили show
+    fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
     if (testAttempts === 0) testCorrect++;
     addXp(5);
     if (isChestTest && testAttempts === 0) removeFromChest(q.sentence);
@@ -484,7 +492,8 @@ function checkWordError(btn, word, q) {
     btn.classList.add('wrong');
     testAttempts++;
     addToChest(q.sentence);
-    fb.className = 'feedback err'; fb.textContent = `Неверное слово. Подсказка: ${q.hint}`;
+    fb.className = 'feedback err show'; // Добавили show
+    fb.textContent = `Неверное слово. Подсказка: ${q.hint}`;
   }
 }
 
