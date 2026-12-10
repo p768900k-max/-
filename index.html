@@ -23,11 +23,36 @@
   html, body { overflow-x: hidden; max-width: 100vw; margin: 0; padding: 0; }
   body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; color: var(--text-main); background-color: var(--bg-base); min-height: 100vh; -webkit-font-smoothing: antialiased; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   
-  .bg-glow { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--bg-base); }
-  .bg-glow::before, .bg-glow::after { content: ""; position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; filter: blur(100px); opacity: 0.25; animation: float 25s infinite alternate ease-in-out; }
-  .bg-glow::before { top: -30vmax; left: -20vmax; background: radial-gradient(circle, #0a84ff 0%, transparent 60%); }
-  .bg-glow::after { bottom: -30vmax; right: -20vmax; background: radial-gradient(circle, #5e5ce6 0%, transparent 60%); animation-delay: -10s; }
-  @keyframes float { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(15%, 15%) scale(1.1); } }
+  /* --- НОВЫЙ МИНИМАЛИСТИЧНЫЙ ФОН --- */
+  .bg-glow { 
+    position: fixed; inset: 0; z-index: -1; overflow: hidden; 
+    background-color: #060608; /* Глубокий, почти черный цвет */
+    /* Едва заметная точечная сетка */
+    background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 24px 24px; 
+  }
+  
+  .bg-glow::before, .bg-glow::after { 
+    content: ""; position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; 
+    filter: blur(100px); opacity: 0.15; /* Снизили яркость, чтобы не отвлекало */
+    animation: float 30s infinite alternate ease-in-out; /* Сделали движение очень медленным */
+  }
+  
+  .bg-glow::before { 
+    top: -30vmax; left: -20vmax; 
+    background: radial-gradient(circle, #0a84ff 0%, transparent 60%); 
+  }
+  
+  .bg-glow::after { 
+    bottom: -30vmax; right: -20vmax; 
+    background: radial-gradient(circle, #5e5ce6 0%, transparent 60%); 
+    animation-delay: -15s; 
+  }
+  
+  @keyframes float { 
+    0% { transform: translate(0, 0) scale(1); } 
+    100% { transform: translate(5%, 5%) scale(1.05); } /* Очень мягкое движение */
+  }
   
   .glass { background: var(--glass-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border: 1px solid var(--glass-border); box-shadow: 0 10px 40px rgba(0,0,0,0.5); border-radius: var(--radius-lg); }
   header { max-width: 600px; margin: 0 auto; padding: 20px; display: flex; justify-content: center; gap: 16px; }
