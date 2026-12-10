@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oge-trainer-v5';
+const CACHE_NAME = 'oge-trainer-v6';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
