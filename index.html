@@ -218,10 +218,15 @@ const SECTIONS = [
   }
 ];
 
-const DB_KEY = 'coddy_oge_progress_v3';
-let user = JSON.parse(localStorage.getItem(DB_KEY)) || {
-  xp: 0, streak: 0, lastActive: null, crowns: {}, errorChest: [], bossDefeated: false
-};
+// ОБНОВИЛИ КЛЮЧ, чтобы сбросить старые сохранения
+const DB_KEY = 'coddy_oge_progress_v6'; 
+let saved = JSON.parse(localStorage.getItem(DB_KEY));
+let user = saved || { xp: 0, streak: 0, lastActive: null, crowns: {}, errorChest: [], bossDefeated: false };
+
+// ЗАЩИТА ОТ ОШИБОК (если профиль старый)
+if (!user.errorChest) user.errorChest = [];
+if (!user.crowns) user.crowns = {};
+if (!user.bossDefeated) user.bossDefeated = false;
 
 let currentTopic = null;
 let currentLevel = 1;
@@ -301,4 +306,248 @@ function renderPath() {
     let bossClass = bossPassed ? 'completed' : allTopicsPassed ? 'active boss' : 'locked';
 
     container.insertAdjacentHTML('beforeend', `
-      <div class="path
+      <div class="path-node ${bossClass}">
+        <div class="node-wrapper" onclick="${allTopicsPassed || bossPassed ? 'startBossTest()' : ''}">
+          ${bossPassed ? '<div class="crowns-badge">🏆</div>' : ''}
+          <div class="node-circle">${bossPassed ? '👑' : '👹'}</div>
+        </div>
+        <div class="node-title">Экзамен раздела</div>
+      </div>
+    `);
+  });
+}
+
+function showScreen(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${screenId}`).classList.add('active');
+}
+
+function openTopic(id) {
+  SECTIONS.forEach(sec => {
+    const found = sec.topics.find(t => t.id === id);
+    if (found) currentTopic = found;
+  });
+  document.getElementById('theory-title').textContent = currentTopic.title;
+  document.getElementById('theory-content').innerHTML = currentTopic.theory;
+  showScreen('theory');
+}
+
+function openLevelSelect() {
+  const crowns = user.crowns[currentTopic.id] || 0;
+  const levelsList = document.getElementById('levels-list');
+  document.getElementById('modal-topic-title').textContent = currentTopic.title;
+  levelsList.innerHTML = '';
+  
+  for (let i = 1; i <= 3; i++) {
+    const isPassed = crowns >= i;
+    const isAvailable = crowns === i - 1;
+    let desc = i === 1 ? "Базовые вопросы" : i === 2 ? "Усложненные" : "Идеальный тест";
+    const btnClass = isPassed ? 'level-btn passed' : isAvailable ? 'level-btn active' : 'level-btn disabled';
+    const icon = isPassed ? '👑' : isAvailable ? '⭐' : '🔒';
+    levelsList.insertAdjacentHTML('beforeend', `
+      <button class="${btnClass}" onclick="startTest(${i})">
+        <div class="level-icon">${icon}</div>
+        <div class="level-info"><div class="level-title">Уровень ${i}</div><div class="level-desc">${desc}</div></div>
+      </button>
+    `);
+  }
+  document.getElementById('level-modal').classList.add('active');
+}
+
+function closeModal() { document.getElementById('level-modal').classList.remove('active'); }
+
+function startTest(level) {
+  closeModal(); currentLevel = level; isBossTest = false; isChestTest = false;
+  let count = level === 1 ? 5 : level === 2 ? 6 : 7;
+  let allCards = [...currentTopic.cards].sort(() => Math.random() - 0.5);
+  testQueue = [];
+  for(let i=0; i<count; i++) testQueue.push(allCards[i % allCards.length]);
+  testIndex = 0; testCorrect = 0;
+  showScreen('test');
+  document.getElementById('test-crowns-mini').textContent = '👑'.repeat(level - 1) + '⭐';
+  renderTestQuestion();
+}
+
+function startChestTest() {
+  isBossTest = false; isChestTest = true;
+  testQueue = [];
+  SECTIONS.forEach(sec => {
+    sec.topics.forEach(topic => {
+      topic.cards.forEach(card => {
+        const cardId = card.q || card.sentence;
+        if (user.errorChest.includes(cardId)) testQueue.push({ ...card, originalTopicId: topic.id });
+      });
+    });
+  });
+  if (testQueue.length === 0) return;
+  testIndex = 0; testCorrect = 0;
+  showScreen('test');
+  document.getElementById('test-crowns-mini').textContent = '🧰';
+  renderTestQuestion();
+}
+
+function startBossTest() {
+  isBossTest = true; isChestTest = false;
+  testQueue = [];
+  SECTIONS[0].topics.forEach(topic => {
+    testQueue.push(...[...topic.cards].sort(() => Math.random() - 0.5));
+  });
+  testIndex = 0; testCorrect = 0;
+  showScreen('test');
+  document.getElementById('test-crowns-mini').textContent = '👹';
+  renderTestQuestion();
+}
+
+function renderTestQuestion() {
+  if (testIndex >= testQueue.length) return finishTest();
+  const q = testQueue[testIndex];
+  testAttempts = 0; wordErrorHandled = false;
+  
+  document.getElementById('test-progress-bar').style.width = `${(testIndex / testQueue.length) * 100}%`;
+  document.getElementById('test-feedback').className = 'feedback';
+  document.getElementById('test-feedback').style.display = 'none';
+  document.getElementById('btn-check').classList.add('hidden');
+  document.getElementById('btn-next').classList.add('hidden');
+
+  const inputWrap = document.getElementById('input-wrapper');
+  const wordsWrap = document.getElementById('words-wrapper');
+  const questionEl = document.getElementById('test-question');
+
+  if (q.type === 'find_error') {
+    inputWrap.classList.add('hidden');
+    wordsWrap.classList.remove('hidden');
+    questionEl.textContent = "Найди слово с ошибкой:";
+    wordsWrap.innerHTML = '';
+    const words = q.sentence.replace(/[.,]/g, '').split(' ');
+    words.forEach(word => {
+      const btn = document.createElement('button');
+      btn.className = 'word-btn'; btn.textContent = word;
+      btn.onclick = () => checkWordError(btn, word, q);
+      wordsWrap.appendChild(btn);
+    });
+  } else {
+    inputWrap.classList.remove('hidden');
+    wordsWrap.classList.add('hidden');
+    questionEl.textContent = q.q;
+    const input = document.getElementById('test-input');
+    input.value = ''; input.disabled = false;
+    setTimeout(() => input.focus(), 100);
+    input.onkeydown = (e) => { if (e.key === 'Enter') checkInputAnswer(); };
+    document.getElementById('btn-check').classList.remove('hidden');
+  }
+}
+
+function checkInputAnswer() {
+  const input = document.getElementById('test-input');
+  const val = input.value.trim().toLowerCase().replace(/ё/g, 'е');
+  if (!val) return;
+  const q = testQueue[testIndex];
+  const isCorrect = q.a.map(a => a.toLowerCase().replace(/ё/g, 'е')).includes(val);
+  const fb = document.getElementById('test-feedback');
+
+  if (isCorrect) {
+    input.disabled = true;
+    fb.className = 'feedback ok'; fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
+    document.getElementById('btn-check').classList.add('hidden');
+    document.getElementById('btn-next').classList.remove('hidden');
+    if (testAttempts === 0) testCorrect++;
+    addXp(5);
+    if (isChestTest && testAttempts === 0) removeFromChest(q.q);
+  } else {
+    testAttempts++;
+    addToChest(q.q);
+    if (testAttempts >= 2) {
+      input.disabled = true;
+      fb.className = 'feedback err'; fb.innerHTML = `<b>Правильный ответ:</b> ${q.a[0]}`;
+      document.getElementById('btn-check').classList.add('hidden');
+      document.getElementById('btn-next').classList.remove('hidden');
+    } else {
+      fb.className = 'feedback err'; fb.textContent = `Не совсем. Подсказка: ${q.hint}`;
+      input.focus();
+    }
+  }
+}
+
+function checkWordError(btn, word, q) {
+  if (wordErrorHandled) return;
+  const fb = document.getElementById('test-feedback');
+  
+  if (word === q.errorWord) {
+    btn.classList.add('correct');
+    wordErrorHandled = true;
+    fb.className = 'feedback ok'; fb.innerHTML = `<b>Верно!</b> ${q.explain || ''}`;
+    if (testAttempts === 0) testCorrect++;
+    addXp(5);
+    if (isChestTest && testAttempts === 0) removeFromChest(q.sentence);
+    document.getElementById('btn-next').classList.remove('hidden');
+  } else {
+    btn.classList.add('wrong');
+    testAttempts++;
+    addToChest(q.sentence);
+    fb.className = 'feedback err'; fb.textContent = `Неверное слово. Подсказка: ${q.hint}`;
+  }
+}
+
+function nextTestQuestion() {
+  testIndex++;
+  renderTestQuestion();
+}
+
+function addToChest(cardId) {
+  if (cardId && !user.errorChest.includes(cardId)) {
+    user.errorChest.push(cardId);
+    saveUser();
+  }
+}
+
+function removeFromChest(cardId) {
+  user.errorChest = user.errorChest.filter(id => id !== cardId);
+  saveUser();
+}
+
+function finishTest() {
+  const passThreshold = isBossTest || isChestTest ? Math.ceil(testQueue.length * 0.8) : (currentLevel === 1 ? 3 : currentLevel === 2 ? 5 : 7);
+  const isPassed = testCorrect >= passThreshold;
+
+  if (isPassed) {
+    let xpReward = 10;
+    if (isBossTest) {
+      user.bossDefeated = true; xpReward = 50;
+      document.getElementById('success-title').textContent = `Босс повержен!`;
+      document.getElementById('success-icon').textContent = '🏆';
+    } else if (isChestTest) {
+      xpReward = 30;
+      document.getElementById('success-title').textContent = `Сундук очищен!`;
+      document.getElementById('success-icon').textContent = '💎';
+    } else {
+      const currentCrowns = user.crowns[currentTopic.id] || 0;
+      if (currentLevel > currentCrowns) user.crowns[currentTopic.id] = currentLevel;
+      xpReward = currentLevel * 10;
+      document.getElementById('success-title').textContent = `Уровень ${currentLevel} пройден!`;
+      document.getElementById('success-icon').textContent = '🎉';
+    }
+    saveUser();
+    document.getElementById('success-desc').textContent = `Верно: ${testCorrect} из ${testQueue.length}.`;
+    document.getElementById('success-xp').textContent = xpReward;
+    addXp(xpReward);
+    document.getElementById('success-modal').classList.add('active');
+  } else {
+    alert(`Тест не сдан. Верно: ${testCorrect} из ${testQueue.length}. Попробуй еще раз!`);
+    showScreen('map');
+  }
+}
+
+function closeSuccessModal() {
+  document.getElementById('success-modal').classList.remove('active');
+  showScreen('map'); updateUI();
+}
+
+function confirmExit() {
+  if (confirm("Выйти из теста? Прогресс не сохранится.")) showScreen('map');
+}
+
+checkStreak();
+updateUI();
+</script>
+</body>
+</html>
